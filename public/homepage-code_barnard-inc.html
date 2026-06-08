@@ -1,0 +1,454 @@
+<style>
+  /* Smooth fade-in for nested lists */
+  .nest-target {
+    transition: opacity 0.4s ease-in-out;
+  }
+  .nest-target:empty {
+    opacity: 0;
+  }
+  .nest-target:not(:empty) {
+    opacity: 1;
+  }
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    console.log("[Calbie Code] Barnard Video Controller - Running");
+    try {
+      const allVideos = document.querySelectorAll('video');
+      const avatarVideo = document.querySelector('#talking-avatar');
+      const toggleButton = document.querySelector('[data-toggle-avatar]');
+
+      if (!allVideos.length) {
+        console.log("[Calbie Code] Barnard Video Controller - Success: No videos found, skipping");
+        return;
+      }
+
+      const STORAGE_KEY = 'avatarVideoHasVisited';
+
+      const playIcon = toggleButton?.querySelector('.button_toggle_play');
+      const pauseIcon = toggleButton?.querySelector('.button_toggle_pause');
+
+      const isVideoPlaying = (video) => !video.paused && !video.ended;
+
+      const updateAvatarUI = () => {
+        try {
+          if (!avatarVideo || !toggleButton) return;
+
+          const playing = isVideoPlaying(avatarVideo);
+
+          toggleButton.setAttribute('aria-pressed', String(playing));
+
+          if (playIcon) {
+            playIcon.style.display = playing ? 'none' : '';
+          }
+
+          if (pauseIcon) {
+            pauseIcon.style.display = playing ? '' : 'none';
+          }
+        } catch (uiError) {
+          console.error("[Calbie Code] Barnard Video Controller - Error updating UI: ", uiError);
+        }
+      };
+
+      const safePlay = async (video) => {
+        try {
+          await video.play();
+        } catch (error) {
+          // Ignore autoplay/play errors
+        }
+      };
+
+      const safePause = (video) => {
+        try {
+          video.pause();
+        } catch (e) {}
+      };
+
+      allVideos.forEach((video) => {
+        video.dataset.userPaused = 'false';
+        video.dataset.autoPaused = 'false';
+      });
+
+      if (avatarVideo) {
+        avatarVideo.removeAttribute('controls');
+
+        const hasVisitedBefore = localStorage.getItem(STORAGE_KEY) === 'true';
+
+        if (!hasVisitedBefore) {
+          localStorage.setItem(STORAGE_KEY, 'true');
+          avatarVideo.dataset.userPaused = 'false';
+          safePlay(avatarVideo).then(updateAvatarUI);
+        } else {
+          avatarVideo.dataset.userPaused = 'true';
+          safePause(avatarVideo);
+          updateAvatarUI();
+        }
+
+        if (toggleButton) {
+          toggleButton.addEventListener('click', async () => {
+            try {
+              if (avatarVideo.paused || avatarVideo.ended) {
+                avatarVideo.dataset.userPaused = 'false';
+                avatarVideo.dataset.autoPaused = 'false';
+                await safePlay(avatarVideo);
+                console.log("[Calbie Code] Barnard Video Controller - Success: Avatar video played via toggle");
+              } else {
+                avatarVideo.dataset.userPaused = 'true';
+                avatarVideo.dataset.autoPaused = 'false';
+                safePause(avatarVideo);
+                console.log("[Calbie Code] Barnard Video Controller - Success: Avatar video paused via toggle");
+              }
+
+              updateAvatarUI();
+            } catch (toggleError) {
+              console.error("[Calbie Code] Barnard Video Controller - Error in toggle handler: ", toggleError);
+            }
+          });
+        }
+
+        avatarVideo.addEventListener('play', updateAvatarUI);
+        avatarVideo.addEventListener('pause', updateAvatarUI);
+        avatarVideo.addEventListener('ended', updateAvatarUI);
+
+        updateAvatarUI();
+      }
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach(async (entry) => {
+            try {
+              const video = entry.target;
+              const isVisible = entry.isIntersecting;
+
+              if (!isVisible) {
+                if (isVideoPlaying(video)) {
+                  video.dataset.autoPaused = 'true';
+                  video.pause();
+                }
+              } else {
+                const wasAutoPaused = video.dataset.autoPaused === 'true';
+                const wasUserPaused = video.dataset.userPaused === 'true';
+
+                if (wasAutoPaused && !wasUserPaused && !video.ended) {
+                  await safePlay(video);
+                }
+
+                video.dataset.autoPaused = 'false';
+              }
+
+              if (video === avatarVideo) {
+                updateAvatarUI();
+              }
+            } catch (obsError) {
+              console.error("[Calbie Code] Barnard Video Controller - Error in observer item: ", obsError);
+            }
+          });
+        },
+        {
+          threshold: 0.15,
+          rootMargin: '0px 0px -10% 0px',
+        },
+      );
+
+      allVideos.forEach((video) => {
+        observer.observe(video);
+
+        video.addEventListener('play', () => {
+          if (video.dataset.autoPaused !== 'true') {
+            video.dataset.userPaused = 'false';
+          }
+
+          if (video === avatarVideo) {
+            updateAvatarUI();
+          }
+        });
+
+        video.addEventListener('pause', () => {
+          if (video.dataset.autoPaused !== 'true') {
+            video.dataset.userPaused = 'true';
+          }
+
+          if (video === avatarVideo) {
+            updateAvatarUI();
+          }
+        });
+
+        video.addEventListener('ended', () => {
+          video.dataset.autoPaused = 'false';
+
+          if (video === avatarVideo) {
+            updateAvatarUI();
+          }
+        });
+      });
+      console.log(`[Calbie Code] Barnard Video Controller - Success: Initialized for ${allVideos.length} videos`);
+    } catch (error) {
+      console.error("[Calbie Code] Barnard Video Controller - Error: ", error);
+    }
+  });
+</script>
+
+<script>
+  /**
+   * CMS NESTING ENGINE — Swiper-Compatible
+   * ----------------------------------------
+   * PARENT ITEM  → [data-nest-item="key1, key2"]  on CMS Collection Item
+   *              → Empty div [data-nest-target="key1"] inside the item
+   *              → <a href="/template-page"> link inside the item
+   *
+   * SOURCE LIST  → [data-nest-source="key1"]  on Collection List (local or on template page)
+   *
+   * Supports: local + remote sources, up to 3-level recursion,
+   * Swiper sliders (including loop-mode duplicate slides).
+   */
+  (function () {
+    console.log("[Calbie Code] Barnard Nesting Engine - Running");
+    try {
+      const PREFIX = '[Calbie Code] Barnard Nesting Engine';
+      const MAX_DEPTH = 3;
+      const fetchCache = {};
+
+      /* --- Helpers ----------------------------------------------- */
+
+      // Extract a valid href from the first <a> inside an element
+      const hrefIn = (el) => {
+        if (!el) return null;
+        const a = el.querySelector('a[href]');
+        const h = a?.getAttribute('href');
+        return h && h !== '#' ? h : null;
+      };
+
+      // Get all [data-nest-item] elements on the page (cached per cycle)
+      let _allItems = null;
+      const allItems = () =>
+        (_allItems ??= [...document.querySelectorAll('[data-nest-item]')]);
+      const resetItemsCache = () => (_allItems = null);
+
+      /* --- Find the source link for an item ---------------------- */
+      const findLink = (item) => {
+        let href = hrefIn(item);
+        if (href) return href;
+
+        href = hrefIn(item.closest('.swiper-slide'));
+        if (href) return href;
+
+        const idx = allItems().indexOf(item);
+        if (idx !== -1) {
+          const slides = document.querySelectorAll(
+            '.swiper-slide:not(.swiper-slide-duplicate)',
+          );
+          href = hrefIn(slides[idx]);
+          if (href) return href;
+        }
+
+        return null;
+      };
+
+      /* --- Find the target div for a key ------------------------- */
+      const findTarget = (item, key, link) => {
+        const sel = `[data-nest-target="${key}"]`;
+        const selFree = `${sel}:not([data-nest-done])`;
+
+        let t = item.querySelector(sel);
+        if (t) return t;
+
+        const slide = item.closest('.swiper-slide');
+        if (slide) {
+          t = slide.querySelector(sel);
+          if (t) return t;
+        }
+
+        if (link) {
+          for (const t of document.querySelectorAll(selFree)) {
+            const ctx =
+              t.closest('.swiper-slide') ??
+              t.closest('.w-dyn-item') ??
+              t.parentElement;
+            if (ctx?.querySelector(`a[href="${link}"]`)) return t;
+          }
+        }
+
+        const idx = allItems().indexOf(item);
+        if (idx !== -1) {
+          const targets = document.querySelectorAll(selFree);
+          if (targets[idx]) return targets[idx];
+        }
+
+        return null;
+      };
+
+      /* --- Fetch a remote page (cached) -------------------------- */
+      const fetchDoc = async (url) => {
+        if (fetchCache[url]) return fetchCache[url];
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          const doc = new DOMParser().parseFromString(
+            await res.text(),
+            'text/html',
+          );
+          fetchCache[url] = doc;
+          return doc;
+        } catch {
+          console.error(`${PREFIX} - Error: Fetch failed: ${url}`);
+          return null;
+        }
+      };
+
+      /* --- Core nesting ------------------------------------------ */
+      const processItem = async (item, depth = 1) => {
+        try {
+          if (item.dataset.nestLoaded || depth > MAX_DEPTH) return;
+
+          const keys = (item.getAttribute('data-nest-item') ?? '')
+            .split(',')
+            .map((k) => k.trim())
+            .filter(Boolean);
+          if (!keys.length) return;
+
+          let link = findLink(item);
+
+          for (const key of keys) {
+            const target = findTarget(item, key, link);
+            if (!target) {
+              console.warn(`${PREFIX} - Warning: Target [${key}] not found`);
+              continue;
+            }
+            target.setAttribute('data-nest-done', '1');
+
+            const effectiveLink =
+              link ??
+              hrefIn(target.closest('.swiper-slide')) ??
+              hrefIn(target.closest('.w-dyn-item'));
+
+            let source = document.querySelector(`[data-nest-source="${key}"]`);
+            if (!source && effectiveLink) {
+              const doc = await fetchDoc(effectiveLink);
+              source = doc?.querySelector(`[data-nest-source="${key}"]`);
+            }
+
+            if (!source) {
+              console.error(
+                `${PREFIX} - Error: Source [${key}] not found${effectiveLink ? ` (${effectiveLink})` : ''}`,
+              );
+              continue;
+            }
+
+            const clone = document.importNode(source, true);
+            target.innerHTML = '';
+            target.appendChild(clone);
+            console.log(`${PREFIX} - Success: Lvl ${depth}: [${key}] nested`);
+
+            for (const child of clone.querySelectorAll('[data-nest-item]')) {
+              await processItem(child, depth + 1);
+            }
+          }
+          item.dataset.nestLoaded = '1';
+        } catch (itemError) {
+          console.error(`${PREFIX} - Error processing item: `, itemError);
+        }
+      };
+
+      /* --- Swiper duplicate sync --------------------------------- */
+      const syncDuplicates = () => {
+        try {
+          for (const dupe of document.querySelectorAll(
+            '.swiper-slide-duplicate [data-nest-target]',
+          )) {
+            if (dupe.children.length) continue;
+            const key = dupe.getAttribute('data-nest-target');
+            const dupeIdx = dupe
+              .closest('.swiper-slide-duplicate')
+              ?.getAttribute('data-swiper-slide-index');
+            if (!key || dupeIdx == null) continue;
+
+            const real = document.querySelector(
+              `.swiper-slide:not(.swiper-slide-duplicate)[data-swiper-slide-index="${dupeIdx}"] [data-nest-target="${key}"]`,
+            );
+            if (real?.children.length) dupe.innerHTML = real.innerHTML;
+          }
+        } catch (syncError) {
+          console.error(`${PREFIX} - Error syncing duplicates: `, syncError);
+        }
+      };
+
+      /* --- Observers --------------------------------------------- */
+      const observe = () => {
+        try {
+          const io = new IntersectionObserver(
+            (entries) =>
+              entries.forEach((e) => {
+                if (e.isIntersecting) {
+                  processItem(e.target);
+                  io.unobserve(e.target);
+                }
+              }),
+            { threshold: 0.01, rootMargin: '400px' },
+          );
+
+          for (const item of allItems()) {
+            io.observe(item);
+            const r = item.getBoundingClientRect();
+            if (r.top < window.innerHeight && r.bottom > 0) processItem(item);
+          }
+
+          new MutationObserver((muts) => {
+            try {
+              let added = false;
+              for (const m of muts) {
+                for (const n of m.addedNodes) {
+                  if (n.nodeType !== 1) continue;
+                  const els = n.matches?.('[data-nest-item]')
+                    ? [n]
+                    : [...(n.querySelectorAll?.('[data-nest-item]') ?? [])];
+                  for (const el of els) {
+                    if (!el.dataset.nestLoaded) {
+                      added = true;
+                      resetItemsCache();
+                      processItem(el);
+                    }
+                  }
+                }
+              }
+              if (added) setTimeout(syncDuplicates, 300);
+            } catch (mutError) {
+              console.error(`${PREFIX} - Error in mutation handler: `, mutError);
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+        } catch (obsError) {
+          console.error(`${PREFIX} - Error setting up observers: `, obsError);
+        }
+      };
+
+      /* --- Init (Swiper-aware) ----------------------------------- */
+      const init = () => {
+        try {
+          const swipers = document.querySelectorAll('.swiper, .swiper-container');
+          const go = () => {
+            console.log(`${PREFIX} - Info: Initializing with ${allItems().length} items`);
+            observe();
+            setTimeout(syncDuplicates, 1000);
+          };
+
+          if (!swipers.length || [...swipers].every((s) => s.swiper)) return go();
+
+          let n = 0;
+          const poll = setInterval(() => {
+            if ([...swipers].every((s) => s.swiper) || ++n >= 50) {
+              clearInterval(poll);
+              go();
+            }
+          }, 100);
+        } catch (initError) {
+          console.error(`${PREFIX} - Error in init: `, initError);
+        }
+      };
+
+      window.addEventListener('load', init);
+      console.log("[Calbie Code] Barnard Nesting Engine - Success: Initialized");
+    } catch (error) {
+      console.error("[Calbie Code] Barnard Nesting Engine - Error: ", error);
+    }
+  })();
+</script>
